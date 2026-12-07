@@ -7,6 +7,8 @@ import { CityRow, SOVEREIGN_TOTAL, search, setCities } from './places';
 import { MapDoc, emptyDoc } from './model';
 import { initStorage, loadDoc, saveDoc, flushWrites } from './storage';
 import { hashPin, newSalt } from './pin';
+import { townsFromPhoton } from './towns';
+import { placeInfo, registerTown } from './places';
 
 // A small invented city list (the real one is fetched at runtime).
 const CITIES: CityRow[] = [
@@ -134,5 +136,52 @@ describe('pin', () => {
     const s1 = newSalt(), s2 = newSalt();
     expect(await hashPin('1234', s1)).toBe(await hashPin('1234', s1));
     expect(await hashPin('1234', s1)).not.toBe(await hashPin('1234', s2));
+  });
+});
+
+describe('towns outside the bundled list', () => {
+  const reply = {
+    features: [
+      { properties: { name: 'Hallstatt', countrycode: 'AT', state: 'Upper Austria' }, geometry: { coordinates: [13.5988875, 47.5347939] } },
+      { properties: { name: 'Paris', countrycode: 'FR' }, geometry: { coordinates: [2.32, 48.86] } },
+      { properties: { name: 'Lutetia', countrycode: 'FR' }, geometry: { coordinates: [2.35, 48.861] } },
+      { properties: { name: 'Nowhere', countrycode: 'ZZ' }, geometry: { coordinates: [0, 0] } },
+      { properties: { name: 'Broken', countrycode: 'FR' } },
+    ],
+  };
+  it('reads an online search reply, pointing at bundled cities where they exist', () => {
+    expect(townsFromPhoton(reply)).toEqual(['t:g47535_13599', 't:1']);
+    expect(placeInfo('t:g47535_13599')).toMatchObject({ name: 'Hallstatt', country: 'AUT', subtitle: 'Town · Upper Austria, Austria' });
+    expect(townsFromPhoton(reply, 'FRA')).toEqual(['t:1']);
+    expect(search('hallst')[0]?.key).toBe('t:g47535_13599');
+  });
+  it('rejects bad town data', () => {
+    expect(registerTown(['x', 'ZZZ', '', 1, 2])).toBeNull();
+    expect(registerTown(['x', 'FRA', '', 100, 2])).toBeNull();
+    expect(registerTown('nope')).toBeNull();
+  });
+  it('travels in share links and backups', async () => {
+    const d = doc(['c:AUT']);
+    d.visits['t:g47535_13599'] = { key: 't:g47535_13599', addedAt: 1, place: ['Hallstatt', 'AUT', 'Upper Austria', 47.535, 13.599] };
+    const back = await decodeShare(await encodeShare('Sam', 'gold', d));
+    expect(back?.keys.sort()).toEqual(['c:AUT', 't:g47535_13599']);
+
+    const file = { app: 'scratch-map', v: 2, exportedAt: '', profile: { name: 'Sam', foil: 'gold' }, doc: d, photos: {} };
+    const r = await readBackup(JSON.stringify(file));
+    expect(Object.keys(r.doc.visits).sort()).toEqual(['c:AUT', 't:g47535_13599']);
+    // A town key without usable data is dropped.
+    const bad = { ...file, doc: { ...d, visits: { 't:g1_1': { key: 't:g1_1', addedAt: 1 } } } };
+    expect((await readBackup(JSON.stringify(bad))).skipped).toEqual(['t:g1_1']);
+  });
+  it('keeps small towns from the earlier version instead of dropping them', async () => {
+    const r = await fromLegacy({
+      'city-custom-city-hallstatt-at': { name: 'Hallstatt', countryCode: 'AT', countryName: 'Austria', lat: 47.5622, lng: 13.6493, memory: { notes: 'Lake' } },
+      'city-custom-city-versailles-fr': { name: 'Versailles', countryCode: 'FR', countryName: 'France', lat: 48.8, lng: 2.13 },
+    });
+    const keys = Object.keys(r.doc.visits).sort();
+    expect(keys).toEqual(['c:AUT', 'c:FRA', 't:g47562_13649', 't:g48800_2130']);
+    expect(r.doc.visits['t:g47562_13649'].place?.[0]).toBe('Hallstatt');
+    expect(r.doc.visits['t:g47562_13649'].note).toBe('Lake');
+    expect(r.skipped).toEqual([]);
   });
 });

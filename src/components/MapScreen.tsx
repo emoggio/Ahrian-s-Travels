@@ -16,6 +16,7 @@ import { placeInfo, search } from '../lib/places';
 import { foilStops, foilSwatch } from '../lib/theme';
 import { Prefs } from '../lib/storage';
 import { chime, unlockAudio } from '../lib/sound';
+import { addImpliedCountries, markLegacyTownsDone, missedLegacyTowns, storeImportedPhotos } from '../lib/backup';
 
 interface Props {
   profile: Profile;
@@ -46,6 +47,31 @@ export function MapScreen({ profile, prefs, dark, persisted, storageOk, onProfil
   const stats = travel.stats;
 
   const say = useCallback((text: string, action?: ToastMsg['action']) => setToast({ id: ++toastId.current, text, action }), []);
+
+  // Towns the first release of the rebuild left behind when it brought an old map over.
+  const loaded = !!travel.doc && geo.citiesReady;
+  useEffect(() => {
+    if (!loaded) return;
+    let alive = true;
+    void missedLegacyTowns(profile.createdAt).then(async (found) => {
+      const cur = travel.doc;
+      if (!found || !alive || !cur) return;
+      const fresh = Object.values(found.doc.visits).filter((v) => !cur.visits[v.key]);
+      if (fresh.length) {
+        await storeImportedPhotos(profile.id, found.photos);
+        const next = { ...cur, visits: { ...cur.visits, ...Object.fromEntries(fresh.map((v) => [v.key, v])) } };
+        addImpliedCountries(next);
+        travel.replace(next);
+        say(`Brought back ${fresh.length} ${fresh.length === 1 ? 'town' : 'towns'} from the earlier version`);
+      }
+      markLegacyTownsDone();
+    });
+    return () => {
+      alive = false;
+    };
+    // Runs once, when the map and the city list are both there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, profile.id]);
 
   const celebrate = useCallback(
     (before: number, after: number) => {

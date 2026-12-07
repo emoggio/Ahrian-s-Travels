@@ -2,6 +2,7 @@
 //   c:FRA       a country (ISO alpha-3, see scripts/build-data.mjs)
 //   s:US-CA     a state or province (ISO 3166-2)
 //   t:1159151299 a city (Natural Earth ne_id)
+//   t:g47535_13599 a town outside the bundled list (id from its coordinates; see places.ts)
 export type Kind = 'c' | 's' | 't';
 export type PlaceKey = `${Kind}:${string}`;
 
@@ -17,6 +18,8 @@ export interface Visit {
   note?: string;
   /** Photo ids, stored separately in IndexedDB. */
   photos?: string[];
+  /** Only for towns outside the bundled list: [name, country id, region, lat, lng]. */
+  place?: [string, string, string, number, number];
 }
 
 export interface MapDoc {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { PlaceKey } from '../lib/model';
 import { PlaceInfo } from '../lib/places';
+import { useTowns } from '../lib/towns';
 
 interface Props {
   search: (q: string) => PlaceInfo[];
@@ -15,7 +16,10 @@ export function SearchBox({ search, isVisited, onPick, ready }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = q.trim() ? search(q) : [];
+  const local = q.trim() ? search(q) : [];
+  // Smaller towns come from an online lookup and are listed after the built-in places.
+  const { towns, busy } = useTowns(q);
+  const results = [...local, ...towns.filter((t) => !local.some((l) => l.key === t.key))];
 
   useEffect(() => setActive(0), [q]);
 
@@ -89,7 +93,7 @@ export function SearchBox({ search, isVisited, onPick, ready }: Props) {
           role="listbox"
           className="absolute inset-x-0 top-12 z-30 max-h-[min(60dvh,420px)] overflow-y-auto rounded-md border hairline bg-surface py-1 shadow-float"
         >
-          {results.length === 0 && <li className="px-4 py-3 text-sm text-ink-2">No places match “{q.trim()}”</li>}
+          {results.length === 0 && !busy && <li className="px-4 py-3 text-sm text-ink-2">No places match “{q.trim()}”</li>}
           {results.map((r, i) => (
             <li key={r.key} role="option" aria-selected={i === active}>
               <button
@@ -106,6 +110,7 @@ export function SearchBox({ search, isVisited, onPick, ready }: Props) {
               </button>
             </li>
           ))}
+          {busy && <li className="px-4 py-2.5 text-xs text-ink-3" role="status">Looking for smaller towns…</li>}
         </ul>
       )}
     </div>

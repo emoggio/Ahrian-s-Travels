@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapDoc, PlaceKey, Profile, Visit, keyOf, uid } from '../lib/model';
-import { STATES, getCity } from '../lib/places';
+import { STATES, getCity, isTownId, registerTown, townData } from '../lib/places';
 import { deletePhoto, flushWrites, listPhotoIds, loadDoc, putPhoto, saveDoc } from '../lib/storage';
 import { computeStats } from '../lib/stats';
 
@@ -9,6 +9,11 @@ export function parentCountry(key: string): string | undefined {
   if (key.startsWith('s:')) return STATES[key.slice(2)]?.c;
   if (key.startsWith('t:')) return getCity(key.slice(2))?.[2];
   return undefined;
+}
+
+/** Makes the towns saved with a map known to the rest of the app. */
+export function registerTowns(doc: MapDoc) {
+  for (const v of Object.values(doc.visits)) if (v.place) registerTown(v.place);
 }
 
 export interface ChangeResult {
@@ -30,6 +35,7 @@ export function useTravel(profile: Profile | null) {
     if (!profileId) return;
     loadDoc(profileId).then(async (d) => {
       if (!alive) return;
+      registerTowns(d);
       docRef.current = d;
       setDoc(d);
       // Remove photos no visit refers to any more (left behind by removed places).
@@ -55,6 +61,7 @@ export function useTravel(profile: Profile | null) {
     (next: MapDoc) => {
       if (!profileId) return;
       next.updatedAt = Date.now();
+      registerTowns(next);
       docRef.current = next;
       setDoc(next);
       void saveDoc(profileId, next);
@@ -71,6 +78,11 @@ export function useTravel(profile: Profile | null) {
       const added: PlaceKey[] = [];
       const now = Date.now();
       visits[key] = { key, addedAt: now };
+      if (isTownId(key.slice(2))) {
+        const place = townData(key.slice(2));
+        if (!place) return null;
+        visits[key].place = place;
+      }
       added.push(key);
       const parent = parentCountry(key);
       if (parent && !visits[`c:${parent}`]) {

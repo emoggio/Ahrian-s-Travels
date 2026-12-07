@@ -1,6 +1,7 @@
 // Share links carry the list of places in the URL hash, so nothing is uploaded anywhere.
 // Notes, dates and photos are never included.
 import { Foil, MapDoc, PlaceKey, idOf, kindOf, keyOf } from './model';
+import { isTownId, registerTown } from './places';
 
 export interface SharedMap {
   name: string;
@@ -32,8 +33,11 @@ export async function encodeShare(name: string, foil: Foil, doc: MapDoc): Promis
     f: FOILS.indexOf(foil),
     c: keys.filter((k) => kindOf(k) === 'c').map(idOf),
     s: keys.filter((k) => kindOf(k) === 's').map(idOf),
-    t: keys.filter((k) => kindOf(k) === 't').map(idOf),
+    t: keys.filter((k) => kindOf(k) === 't' && !isTownId(idOf(k))).map(idOf),
+    // Towns outside the bundled list travel with their name and position.
+    x: Object.values(doc.visits).flatMap((v) => (v.place ? [v.place] : [])),
   };
+  if (!payload.x.length) delete (payload as { x?: unknown }).x;
   const json = new TextEncoder().encode(JSON.stringify(payload));
   if (typeof CompressionStream !== 'undefined') {
     try {
@@ -52,10 +56,11 @@ export async function decodeShare(code: string): Promise<SharedMap | null> {
     else if (code[0] !== 'j') return null;
     const p = JSON.parse(new TextDecoder().decode(bytes));
     const list = (a: unknown) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string' && x.length < 40) : []);
+    const towns = (Array.isArray(p.x) ? p.x.slice(0, 2000) : []).map(registerTown).filter((id: string | null): id is string => !!id);
     return {
       name: typeof p.n === 'string' && p.n.trim() ? p.n.slice(0, 40) : 'A traveller',
       foil: FOILS[p.f] ?? 'gold',
-      keys: [...list(p.c).map((id) => keyOf('c', id)), ...list(p.s).map((id) => keyOf('s', id)), ...list(p.t).map((id) => keyOf('t', id))],
+      keys: [...list(p.c).map((id) => keyOf('c', id)), ...list(p.s).map((id) => keyOf('s', id)), ...list(p.t).map((id) => keyOf('t', id)), ...towns.map((id: string) => keyOf('t', id))],
     };
   } catch {
     return null;

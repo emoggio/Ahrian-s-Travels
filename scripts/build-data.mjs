@@ -39,10 +39,12 @@ const tmp = fs.mkdtempSync(path.join(src, 'tmp-'));
 // ---- countries ----
 const countries = read('ne_50m_admin_0_countries');
 const colorOf = {};
+const popOf = {};
 for (const f of countries.features) {
   const p = f.properties;
   const id = toId(p.ADM0_A3);
   if (!colorOf[id] || p.ADM0_A3 === id) colorOf[id] = p.MAPCOLOR7;
+  if (!popOf[id] || p.ADM0_A3 === id) popOf[id] = Math.round(p.POP_EST || 0);
   f.properties = { id };
 }
 fs.writeFileSync(path.join(tmp, 'countries.json'), JSON.stringify(countries));
@@ -97,10 +99,30 @@ for (const id of ids) {
     lang: c ? Object.values(c.languages || {}).slice(0, 3).join(', ') : '',
     s: c ? Boolean(c.unMember || ['VAT', 'PSE'].includes(c.cca3)) : false,
     col: colorOf[id] || 1,
+    pop: popOf[id] || 0,
+    area: c && c.area > 0 ? Math.round(c.area) : 0,
+    dial: c?.idd?.root ? c.idd.root + (c.idd.suffixes?.length === 1 ? c.idd.suffixes[0] : '') : '',
+    left: c?.car?.side === 'left',
+    bord: c ? (c.borders || []).map((b) => (b === 'UNK' ? 'XKX' : b)).filter((b) => ids.includes(b)) : [],
     alt: c ? [c.name.official, ...(c.altSpellings || [])].filter((s) => s.length > 3).slice(0, 4) : [],
   };
 }
 fs.writeFileSync(path.join(root, 'src', 'data', 'countries.json'), JSON.stringify(countryMeta));
+
+// ---- flags (from world-countries), one small file per country, fetched only when a place is opened ----
+const flagDir = path.join(root, 'public', 'flags');
+fs.rmSync(flagDir, { recursive: true, force: true });
+fs.mkdirSync(flagDir, { recursive: true });
+const wcData = path.join(path.dirname(require.resolve('world-countries/package.json')), 'data');
+let flagCount = 0;
+for (const id of ids) {
+  const from = path.join(wcData, wcId(id).toLowerCase() + '.svg');
+  if (fs.existsSync(from)) {
+    fs.copyFileSync(from, path.join(flagDir, id + '.svg'));
+    flagCount++;
+  }
+}
+console.log('flags', flagCount);
 fs.writeFileSync(path.join(root, 'src', 'data', 'states.json'), JSON.stringify(stateMeta));
 
 // ---- cities ----

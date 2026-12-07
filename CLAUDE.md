@@ -19,11 +19,14 @@ React 19, TypeScript, Vite, Tailwind 3 with CSS-variable tokens (`src/index.css`
 
 - `src/lib/`: no React. `places.ts` (ids, search), `geo.ts` (projection), `storage.ts` (IndexedDB), `backup.ts` (backup files + import of the first version's data), `share.ts` (link codec), `stats.ts`, `poster.ts`.
 - `src/state/useTravel.ts`: the one place that changes a map. `src/components/MapView.tsx`: rendering, zoom, tap and rub hit-testing.
-- Place keys: `c:<ISO3>`, `s:<ISO 3166-2>`, `t:<Natural Earth ne_id>`. Changing them breaks saved maps and share links.
+- Place keys: `c:<ISO3>`, `s:<ISO 3166-2>`, `t:<Natural Earth ne_id>`, and `t:g<lat*1000>_<lng*1000>` for a town outside the bundled list. Changing them breaks saved maps and share links.
+- `src/lib/towns.ts`: online town search. `src/data/lore.ts`: hand-written greetings, landmarks and facts. `public/flags/`: one SVG per country, written by `build:data`.
 
 ## Decisions
 
 - **No server** (owner's choice): device-only storage, backups for moving devices, share links carry the place list in the URL hash. No login beyond local profiles with an optional PIN.
+- Small towns come from Photon (OpenStreetMap) at search time, as the first version did; only the typed text is sent. A town outside the bundled list is saved with its visit (`Visit.place`), and travels in backups and share links, so it never needs the network again.
+- The place panel shows a flag, a greeting, facts from `countries.json` and hand-written lore. Lore must be well established; when unsure, leave it out (the first version's trivia had errors).
 - A state or city marks its country too; removing a country removes its states and cities (with Undo).
 - Rubbing never un-scratches; removal only from the place sheet.
 - The covering is matte (Sand, Stone, Blush, Clay; stored under the old keys `gold`, `silver`, `rose`, `copper`), not a shiny metallic gradient: the owner found gold leaf tacky. Revealed colours are a muted atlas set indexed by Natural Earth MAPCOLOR7 (`src/lib/theme.ts`); they are decoration, not a data encoding. Borders are drawn in the ocean colour so countries read as tiles.

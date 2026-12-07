@@ -4,11 +4,13 @@ import { Sheet } from './Sheet';
 import { Silhouette } from './Shape';
 import { Shape } from '../lib/geo';
 import { Foil, PlaceKey, Visit, keyOf } from '../lib/model';
-import { COUNTRIES, COUNTRIES_WITH_STATES, PlaceInfo, STATES, placeInfo, search } from '../lib/places';
+import { COUNTRIES, COUNTRIES_WITH_STATES, PlaceInfo, STATES, getCity, placeInfo, search } from '../lib/places';
+import { CITY_LORE, COUNTRY_LORE, HELLO, STATE_CAPITALS } from '../data/lore';
 import { revealColor } from '../lib/theme';
 import { getPhoto } from '../lib/storage';
 import { shrinkPhoto } from '../lib/photos';
 import { parentCountry } from '../state/useTravel';
+import { useTowns } from '../lib/towns';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MAX_PHOTOS = 8;
@@ -67,7 +69,6 @@ function Leading({ info, shapes, visited, dark, foil }: { info: PlaceInfo; shape
 }
 
 function Body({ info, visit, readOnly, visits, onScratch, onRemove, onUpdate, onAddPhoto, onRemovePhoto, onSelect, profileId }: Props & { info: PlaceInfo; visit?: Visit }) {
-  const meta = info.kind === 'c' ? COUNTRIES[info.id] : null;
   const parent = info.kind !== 'c' ? info.country : null;
 
   return (
@@ -113,20 +114,121 @@ function Body({ info, visit, readOnly, visits, onScratch, onRemove, onUpdate, on
 
       {parent && (
         <button className="btn-quiet w-full justify-between" onClick={() => onSelect(keyOf('c', parent))}>
-          <span>Part of {COUNTRIES[parent]?.n}</span>
+          <span className="flex items-center gap-2.5"><Flag country={parent} className="h-4" />Part of {COUNTRIES[parent]?.n}</span>
           <span className="text-ink-3">{visits?.[`c:${parent}`] ? 'Scratched' : 'Not yet'}</span>
         </button>
       )}
 
-      {meta && (meta.cap || meta.cur || meta.lang) && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t hairline pt-5 text-sm">
-          {meta.cap && <Fact k="Capital" v={meta.cap} />}
-          {meta.cur && <Fact k="Currency" v={meta.cur} />}
-          {meta.lang && <Fact k="Languages" v={meta.lang} />}
-          <Fact k="Continent" v={meta.k} />
-        </dl>
-      )}
+      <About info={info} />
     </div>
+  );
+}
+
+const people = (n: number) =>
+  n >= 1e9 ? `${(n / 1e9).toFixed(2).replace(/0$/, '')} billion`
+  : n >= 1e7 ? `${Math.round(n / 1e6)} million`
+  : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million`
+  : n >= 1e4 ? `${Math.round(n / 1000).toLocaleString('en')},000`
+  : n.toLocaleString('en');
+
+function Flag({ country, className = 'h-5' }: { country: string; className?: string }) {
+  const [gone, setGone] = useState(false);
+  if (gone || !COUNTRIES[country]) return null;
+  return (
+    <img
+      src={`${import.meta.env.BASE_URL}flags/${country}.svg`}
+      alt={`Flag of ${COUNTRIES[country].n}`}
+      className={`${className} w-auto shrink-0 rounded-[3px] ring-1 ring-ink/10`}
+      onError={() => setGone(true)}
+    />
+  );
+}
+
+/** Flag, a greeting, facts and what the place is known for. */
+function About({ info }: { info: PlaceInfo }) {
+  const meta = COUNTRIES[info.country];
+  if (!meta) return null;
+  const head = (
+    <div className="mb-3 flex items-center gap-2.5">
+      <Flag country={info.country} />
+      <h3 className="font-sans text-sm font-medium text-ink">About {info.name}</h3>
+    </div>
+  );
+
+  if (info.kind === 'c') {
+    const hello = HELLO[info.id];
+    const lore = COUNTRY_LORE[info.id];
+    const borders = meta.bord.map((b) => COUNTRIES[b]?.n).filter(Boolean);
+    return (
+      <section className="border-t hairline pt-5">
+        {head}
+        {hello && (
+          <p className="mb-4 text-sm text-ink-2">
+            <span className="mr-2 font-serif text-lg text-ink">“{hello[0]}”</span>
+            is hello in {hello[1]}
+          </p>
+        )}
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+          {meta.cap && <Fact k="Capital" v={meta.cap} />}
+          {meta.pop > 0 && <Fact k="People" v={`About ${people(meta.pop)}`} />}
+          {meta.area > 0 && <Fact k="Area" v={`${meta.area.toLocaleString('en')} km²`} />}
+          {meta.lang && <Fact k="Languages" v={meta.lang} />}
+          {meta.cur && <Fact k="Currency" v={meta.cur} />}
+          <Fact k="Continent" v={meta.k} />
+          {borders.length > 0 && <Fact k="Borders" v={borders.length > 6 ? `${borders.length} countries` : borders.join(', ')} />}
+          {meta.cap && <Fact k="Drives on" v={meta.left ? 'The left' : 'The right'} />}
+          {meta.dial && <Fact k="Calling code" v={meta.dial} />}
+        </dl>
+        {lore?.see && (
+          <>
+            <h4 className="label mb-1.5 mt-5">Known for</h4>
+            <p className="text-sm text-ink">{lore.see.join(' · ')}</p>
+          </>
+        )}
+        {lore?.facts && (
+          <>
+            <h4 className="label mb-1.5 mt-5">Did you know</h4>
+            <ul className="space-y-2 text-sm leading-6 text-ink">
+              {lore.facts.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  if (info.kind === 's') {
+    const s = STATES[info.id];
+    const cap = STATE_CAPITALS[info.id];
+    return (
+      <section className="border-t hairline pt-5">
+        {head}
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+          <Fact k={s?.t ?? 'Region'} v={`of ${meta.n}`} />
+          {cap && <Fact k="Capital" v={cap} />}
+        </dl>
+      </section>
+    );
+  }
+
+  const city = getCity(info.id);
+  if (!city) return null;
+  const line = CITY_LORE[`${city[1]}|${city[2]}`];
+  const hello = HELLO[info.country];
+  return (
+    <section className="border-t hairline pt-5">
+      {head}
+      {line && <p className="mb-4 text-sm leading-6 text-ink">{line}</p>}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+        {city[7] === 1 && <Fact k="Capital" v={`of ${meta.n}`} />}
+        {city[3] && city[3] !== city[1] && <Fact k="Region" v={city[3]} />}
+        {city[6] > 0 && <Fact k="People" v={`About ${people(city[6])}`} />}
+        {hello && <Fact k="Hello" v={`“${hello[0]}” (${hello[1]})`} />}
+        {meta.cur && <Fact k="Currency" v={meta.cur} />}
+      </dl>
+    </section>
   );
 }
 
@@ -314,7 +416,9 @@ function Inside({ country, visits, readOnly, onSelect, onScratch }: { country: s
     .map((k) => placeInfo(k))
     .filter((x): x is PlaceInfo => !!x)
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-  const results = q.trim() ? search(q, 6, country) : [];
+  const local = q.trim() ? search(q, 6, country) : [];
+  const { towns, busy } = useTowns(q, country, 4);
+  const results = [...local, ...towns.filter((t) => !local.some((l) => l.key === t.key))];
   const hasStates = COUNTRIES_WITH_STATES.has(country);
   const stateTotal = hasStates ? Object.values(STATES).filter((s) => s.c === country).length : 0;
   const stateCount = inside.filter((p) => p.kind === 's').length;
@@ -376,6 +480,7 @@ function Inside({ country, visits, readOnly, onSelect, onScratch }: { country: s
               })}
             </ul>
           )}
+          {busy && <p className="mt-2 text-xs text-ink-3" role="status">Looking for smaller towns…</p>}
         </>
       )}
     </section>

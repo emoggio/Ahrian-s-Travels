@@ -1,11 +1,12 @@
 // Backup files, and bringing over maps saved by the first version of the app.
 import { Foil, MapDoc, PlaceKey, Visit, emptyDoc, keyOf, uid } from './model';
-import { COUNTRIES, STATES, allCities, fold, loadCities } from './places';
+import { COUNTRIES, STATES, allCities, fold, getCity, loadCities, registerTown } from './places';
 import { getPhoto, listPhotoIds, putPhoto } from './storage';
 
 const LEGACY_KEY = 'scratch_map_visited_v1';
 const LEGACY_NAME = 'scratch_friend_name';
 const LEGACY_DONE = 'scratch-map:legacy-imported';
+const LEGACY_TOWNS = 'scratch-map:legacy-towns';
 
 // Natural Earth codes the first version used -> current ids (mirrors REMAP in scripts/build-data.mjs).
 const REMAP: Record<string, string> = {
@@ -48,6 +49,11 @@ function resolveCountry(code: string | undefined, name: string | undefined, byNa
   return null;
 }
 
+/**
+ * The bundled city an old entry refers to: one with the same name nearby, or one almost on the
+ * same spot. Anything else is kept as a town of its own (see townFor) instead of being moved
+ * to the nearest big city.
+ */
 function resolveCity(e: LegacyEntity, country: string | null): string | null {
   const name = e.name ? fold(e.name) : '';
   let best: { id: string; d: number } | null = null;
@@ -56,13 +62,19 @@ function resolveCity(e: LegacyEntity, country: string | null): string | null {
     const sameName = fold(r[1]) === name;
     if (e.lat !== undefined && e.lng !== undefined) {
       const d = Math.hypot(r[4] - e.lat, (r[5] - e.lng) * Math.cos((e.lat * Math.PI) / 180));
-      const score = d - (sameName ? 1 : 0);
-      if (d < 0.5 && (!best || score < best.d)) best = { id: r[0], d: score };
+      if (d < (sameName ? 0.5 : 0.08) && (!best || d < best.d)) best = { id: r[0], d };
     } else if (sameName) {
       return r[0];
     }
   }
   return best?.id ?? null;
+}
+
+function townFor(e: LegacyEntity, country: string | null): Visit['place'] | null {
+  if (!country || !e.name || typeof e.lat !== 'number' || typeof e.lng !== 'number') return null;
+  const lat = Math.round(e.lat * 1000) / 1000;
+  const lng = Math.round(e.lng * 1000) / 1000;
+  return [e.name.trim().slice(0, 80), country, '', lat, lng];
 }
 
 export function dataUrlToBlob(url: string): Blob | null {
@@ -97,6 +109,7 @@ export async function fromLegacy(data: Record<string, LegacyEntity>): Promise<Im
     const [prefix, ...rest] = rawKey.split('-');
     const code = rest.join('-');
     let key: PlaceKey | null = null;
+    let place: Visit['place'] | null = null;
     if (prefix === 'country') {
       const id = resolveCountry(code, e.name, byName);
       if (id) key = keyOf('c', id);
@@ -104,7 +117,12 @@ export async function fromLegacy(data: Record<string, LegacyEntity>): Promise<Im
       if (STATES[`US-${code}`]) key = keyOf('s', `US-${code}`);
     } else if (prefix === 'city') {
       const country = resolveCountry(e.countryCode, e.countryName, byName);
-      const id = resolveCity(e, country);
+      let id = resolveCity(e, country);
+      if (!id) {
+        place = townFor(e, country);
+        id = place ? registerTown(place) : null;
+        if (!id) place = null;
+      }
       if (id) key = keyOf('t', id);
     } else {
       const id = resolveCountry(rawKey, e.name, byName);
@@ -119,6 +137,7 @@ export async function fromLegacy(data: Record<string, LegacyEntity>): Promise<Im
       .map((s) => (s || '').trim())
       .filter(Boolean);
     const visit: Visit = { key, addedAt: typeof e.scratchedAt === 'number' ? e.scratchedAt : Date.now() };
+    if (place) visit.place = place;
     if (m.dateVisited && /^\d{4}-\d{2}(-\d{2})?$/.test(m.dateVisited)) visit.date = m.dateVisited;
     if (lines.length) visit.note = lines.join('\n');
     for (const p of m.photos ?? []) {
@@ -140,7 +159,7 @@ export function addImpliedCountries(doc: MapDoc) {
   for (const key of Object.keys(doc.visits)) {
     let country: string | undefined;
     if (key.startsWith('s:')) country = STATES[key.slice(2)]?.c;
-    if (key.startsWith('t:')) country = allCities().find((r) => r[0] === key.slice(2))?.[2];
+    if (key.startsWith('t:')) country = getCity(key.slice(2))?.[2];
     if (country && !doc.visits[`c:${country}`]) {
       doc.visits[`c:${country}`] = { key: keyOf('c', country), addedAt: doc.visits[key].addedAt };
     }
@@ -161,10 +180,44 @@ export function readLegacy(): { data: Record<string, LegacyEntity>; name: string
     return null;
   }
 }
+/**
+ * The first release of the rebuild dropped towns that were not in the bundled city list.
+ * For a map that was already brought over, this returns those towns so they can be added back.
+ * Runs once per browser.
+ */
+export async function missedLegacyTowns(profileCreatedAt: number): Promise<ImportResult | null> {
+  try {
+    const done = Number(localStorage.getItem(LEGACY_DONE));
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (!done || !raw || localStorage.getItem(LEGACY_TOWNS)) return null;
+    // Only the map that the import created.
+    if (Math.abs(done - profileCreatedAt) > 120_000) return null;
+    const full = await fromLegacy(JSON.parse(raw));
+    const doc = emptyDoc();
+    const photos: Record<string, Blob> = {};
+    for (const v of Object.values(full.doc.visits)) {
+      if (!v.place) continue;
+      doc.visits[v.key] = v;
+      for (const id of v.photos ?? []) if (full.photos[id]) photos[id] = full.photos[id];
+    }
+    return { doc, photos, skipped: [] };
+  } catch {
+    return null;
+  }
+}
+export const markLegacyTownsDone = () => {
+  try {
+    localStorage.setItem(LEGACY_TOWNS, String(Date.now()));
+  } catch {
+    /* ignore */
+  }
+};
+
 /** The old data is left in place as a safety copy; we only remember that it was imported. */
 export const markLegacyImported = () => {
   try {
     localStorage.setItem(LEGACY_DONE, String(Date.now()));
+    localStorage.setItem(LEGACY_TOWNS, String(Date.now()));
   } catch {
     /* ignore */
   }
@@ -204,10 +257,13 @@ export async function readBackup(text: string): Promise<ImportResult> {
     const doc: MapDoc = { v: 2, visits: {}, updatedAt: Date.now() };
     const skipped: string[] = [];
     for (const [k, v] of Object.entries(b.doc.visits)) {
+      const town = v && typeof v === 'object' && v.place ? registerTown(v.place) : null;
       const valid =
-        (k.startsWith('c:') && COUNTRIES[k.slice(2)]) || (k.startsWith('s:') && STATES[k.slice(2)]) || /^t:\d+$/.test(k);
-      if (valid && v && typeof v === 'object') doc.visits[k] = { ...v, key: k as PlaceKey };
-      else skipped.push(k);
+        (k.startsWith('c:') && COUNTRIES[k.slice(2)]) || (k.startsWith('s:') && STATES[k.slice(2)]) || /^t:\d+$/.test(k) || (town !== null && k === `t:${town}`);
+      if (valid && v && typeof v === 'object') {
+        doc.visits[k] = { ...v, key: k as PlaceKey };
+        if (!town) delete doc.visits[k].place;
+      } else skipped.push(v?.place?.[0] && typeof v.place[0] === 'string' ? v.place[0] : k);
     }
     const photos: Record<string, Blob> = {};
     for (const [id, url] of Object.entries(b.photos ?? {})) {

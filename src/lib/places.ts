@@ -11,6 +11,11 @@ export interface CountryMeta {
   lang: string; // languages
   s: boolean; // counts as a sovereign country (UN member, Vatican, Palestine)
   col: number; // 1..7, Natural Earth map colour so neighbours differ
+  pop: number; // people, 0 when unknown
+  area: number; // km², 0 when unknown
+  dial: string; // calling code, "+41"
+  left: boolean; // drives on the left
+  bord: string[]; // ids of countries it borders
   alt: string[]; // alternative names for search
 }
 export interface StateMeta {
@@ -61,7 +66,31 @@ export function setCities(rows: CityRow[]) {
   cityIndex = new Map(rows.map((r) => [r[0], r]));
 }
 
-export const getCity = (id: string): CityRow | undefined => cityIndex?.get(id);
+// Towns that are not in the bundled list (found through the online town search, or brought over
+// from the first version). They are kept with the visit that uses them, and registered here so
+// the rest of the app can treat them like any other city. Their id is made from the coordinates.
+const towns = new Map<string, CityRow>();
+export type TownData = [name: string, country: string, region: string, lat: number, lng: number];
+export const isTownId = (id: string) => id[0] === 'g';
+export const townId = (lat: number, lng: number) => `g${Math.round(lat * 1000)}_${Math.round(lng * 1000)}`;
+
+/** Checks and registers a town; returns its id, or null if the data is not usable. */
+export function registerTown(d: unknown): string | null {
+  if (!Array.isArray(d) || d.length < 5) return null;
+  const [name, country, region, lat, lng] = d;
+  if (typeof name !== 'string' || !name.trim() || name.length > 80) return null;
+  if (typeof country !== 'string' || !COUNTRIES[country]) return null;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) return null;
+  const id = townId(lat, lng);
+  towns.set(id, [id, name.trim(), country, typeof region === 'string' ? region.slice(0, 80) : '', lat, lng, 0, 0]);
+  return id;
+}
+export const townData = (id: string): TownData | undefined => {
+  const r = towns.get(id);
+  return r && [r[1], r[2], r[3], r[4], r[5]];
+};
+
+export const getCity = (id: string): CityRow | undefined => cityIndex?.get(id) ?? towns.get(id);
 export const citiesLoaded = () => cityRows !== null;
 export const allCities = () => cityRows ?? [];
 
@@ -97,7 +126,7 @@ export function placeInfo(key: string): PlaceInfo | null {
     const region = r[3] && r[3] !== r[1] ? `${r[3]}, ` : '';
     return {
       key: key as PlaceKey, kind, id, name: r[1], country: r[2],
-      subtitle: `${r[7] ? 'Capital' : 'City'} · ${region}${COUNTRIES[r[2]]?.n ?? r[2]}`,
+      subtitle: `${r[7] ? 'Capital' : isTownId(id) ? 'Town' : 'City'} · ${region}${COUNTRIES[r[2]]?.n ?? r[2]}`,
       lat: r[4], lng: r[5],
     };
   }
@@ -116,7 +145,7 @@ function entries(): SearchEntry[] {
       ...Object.entries(STATES).map(([id, s]) => ({ key: keyOf('s', id), text: fold(s.n), alt: [], weight: 2e9 })),
     ];
   }
-  const cities = allCities().map((r) => ({ key: keyOf('t', r[0]), text: fold(r[1]), alt: [], weight: r[6] + (r[7] ? 1e8 : 0) }));
+  const cities = [...allCities(), ...towns.values()].map((r) => ({ key: keyOf('t', r[0]), text: fold(r[1]), alt: [], weight: r[6] + (r[7] ? 1e8 : 0) }));
   return staticEntries.concat(cities);
 }
 
