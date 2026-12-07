@@ -2,93 +2,161 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tokens. Neutral, quiet chrome; the map carries the colour. */
+:root {
+  --paper: 246 245 240;
+  --surface: 255 255 252;
+  --sunk: 237 236 230;
+  --ink: 28 27 25;
+  --ink-2: 96 93 87;
+  --ink-3: 148 144 136;
+  --line: 28 27 25;
+  --accent: 28 27 25;
+  --on-accent: 255 255 252;
+  --danger: 170 60 48;
+
+  --ocean: #edeee9;
+  --grid: rgb(60 60 50 / 0.06);
+  --border: #edeee9;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light;
+}
+
+.dark {
+  --paper: 19 20 22;
+  --surface: 29 30 33;
+  --sunk: 24 25 28;
+  --ink: 235 233 227;
+  --ink-2: 168 165 158;
+  --ink-3: 118 116 110;
+  --line: 235 233 227;
+  --accent: 235 233 227;
+  --on-accent: 24 25 28;
+  --danger: 228 122 108;
+
+  --ocean: #131416;
+  --grid: rgb(230 230 220 / 0.04);
+  --border: #131416;
+  color-scheme: dark;
+}
+
 @layer base {
-  html, body, #root {
-    margin: 0;
-    padding: 0;
-    width: 100%;
+  html,
+  body,
+  #root {
     height: 100%;
-    overflow: hidden;
-    user-select: none;
+    margin: 0;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1, h2, h3 {
+    @apply font-serif;
+    font-weight: 400;
+    letter-spacing: -0.005em;
+  }
+  button {
     -webkit-user-select: none;
+    user-select: none;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  input,
+  textarea {
+    font-size: 16px; /* stops iOS zooming into fields */
   }
 }
 
-/* Luxury Silk Dark Ocean Background */
-.scratch-map-ocean {
-  background: radial-gradient(circle at 50% 40%, #111a2e 0%, #0a0f1d 70%, #060913 100%);
+@layer components {
+  .hairline {
+    border-color: rgb(var(--line) / 0.1);
+  }
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-[background-color,color,opacity,transform] duration-150 ease-out active:scale-[0.98] disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-on-accent hover:bg-accent/90;
+  }
+  .btn-quiet {
+    @apply btn border hairline bg-surface text-ink hover:bg-sunk;
+  }
+  .btn-ghost {
+    @apply btn text-ink-2 hover:bg-ink/5 hover:text-ink;
+  }
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-2 transition-colors duration-150 ease-out hover:bg-ink/5 hover:text-ink active:bg-ink/10;
+  }
+  .field {
+    @apply w-full rounded-md border hairline bg-surface px-3 py-2.5 text-base text-ink placeholder:text-ink-3 focus:border-ink/40 focus:outline-none;
+  }
+  .label {
+    @apply text-xs font-medium text-ink-2;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* Custom Leaflet Map Container */
-.leaflet-container {
-  width: 100%;
-  height: 100%;
-  background: transparent !important;
-  font-family: inherit;
-  touch-action: pan-x pan-y pinch-zoom;
+/* ---- map ---- */
+.map-svg {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.map-svg path,
+.map-svg circle {
+  vector-effect: non-scaling-stroke;
+}
+.land {
+  stroke: var(--border);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+  transition: fill 240ms var(--ease);
+}
+.state-line {
+  stroke: var(--border);
+  stroke-width: 0.5;
+  stroke-opacity: 0.5;
+}
+.state-line.revealed {
+  stroke-opacity: 0.8;
+}
+.hovered {
+  stroke: rgb(var(--ink));
+  stroke-width: 1.25;
+}
+.city-dot {
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--ink));
+  stroke-width: 1.2;
+}
+.city-dot.visited {
+  fill: rgb(var(--ink));
+  stroke: rgb(var(--surface));
+  stroke-width: 1.5;
+}
+.city-dot.faint {
+  fill: rgb(var(--ink) / 0.35);
+  stroke: none;
 }
 
-.leaflet-control-zoom {
-  border: 1px solid rgba(212, 168, 56, 0.3) !important;
-  border-radius: 1rem !important;
-  overflow: hidden;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6) !important;
-  background: rgba(15, 23, 42, 0.9) !important;
-  backdrop-filter: blur(10px);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }
 
-.leaflet-control-zoom a {
-  background: transparent !important;
-  color: #f59e0b !important;
-  border-color: rgba(51, 65, 85, 0.6) !important;
-}
-
-.leaflet-control-zoom a:hover {
-  background: rgba(30, 41, 59, 0.95) !important;
-  color: #fbbf24 !important;
-}
-
-/* Crisp Clean Polygon Paths (No blur, no jagged height displacement) */
-.unscratched-country-path {
-  transition: fill-opacity 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease;
-}
-
-.scratched-country-path {
-  transition: fill-opacity 0.2s ease, stroke 0.2s ease;
-}
-
-.unscratched-state-path {
-  transition: stroke 0.2s ease;
-}
-
-.scratched-state-path {
-  transition: fill-opacity 0.2s ease;
-}
-
-/* Keyframe Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(100%); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes bounceShort {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-slideUp {
-  animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-bounce-short {
-  animation: bounceShort 1.5s infinite ease-in-out;
+@keyframes loading {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }

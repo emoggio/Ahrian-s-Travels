@@ -1,66 +1,40 @@
-# 🗺️ Scratch The World | Interactive Travel Map
+# Scratch map
 
-A luxury scratch-off travel map web application designed as a meaningful gift for friends living or moving abroad. Hostable 100% free and statically on **GitHub Pages**, mobile-first, and desktop-friendly without distortion.
+A scratch-off map of the places you've been, made as a present. The countries start covered in a matte sand-coloured foil; rub one with your finger (or mouse) and its colour shows through. States and provinces of the nine largest countries and about 4,200 cities can be scratched too.
 
-![Scratch Map Banner](https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80)
+Live at https://emoggio.github.io/Ahrian-s-Travels/
 
----
+## What it does
 
-## ✨ Key Features
+- **Scratch or tap.** *Scratch* mode: rub a country to reveal it, two fingers to move and zoom. *Explore* mode: drag to move, tap a place to open it.
+- **A page for every place.** Scratch it off, add when you went, notes and photos. Countries list the states and cities you've marked inside them.
+- **Stats.** Countries out of 195, share of the world, continents, states per country, countries per year.
+- **Share.** A link that shows your map read-only (places only; notes, dates and photos never leave the device), and a picture of the map to send or print.
+- **Several travellers per device.** Each has their own map, foil colour and optional 4-digit PIN.
+- **Backups.** Save a backup file and restore it on another phone or computer.
+- Light and dark, four foil colours (sand, stone, blush, clay), and it can be added to the home screen.
 
-- 🌟 **Authentic Scratch-Off Experience**: Unscratched territories feature a rich gold foil metallic sheen. Rub or click to reveal vibrant custom illustration colors underneath with metallic particle flakes and procedural scratch sound effects!
-- 📍 **Granular City vs Country/State Scratching**: Scratching a city reveals **only** that specific city's pinpoint gem badge and landmark without scratching the entire surrounding country or state.
-- 🔍 **Fast Search & Filter Hub**: Search across countries, cities, or US states with instant autocomplete, flag previews, and auto-zoom.
-- 📖 **Interactive Sub-Menu & Travel Journal**: Click any country or city to view local greetings, currencies, capitals, trivia, and record your visit date, star rating, memories, companion notes, and travel photos.
-- ↩️ **Full Undo / Redo & Local Persistence**: Never lose your journey! Progress auto-saves to `localStorage`, with an undo stack and JSON export/import backup options.
-- 🏆 **World Explorer Stats & Badges**: Tracks % of world explored, continent breakdown, and unlocks travel achievement badges.
-- 📜 **Personalized Shareable Poster Generator**: Export a high-resolution, certificate-style travel poster image to share on Instagram, WhatsApp, or print!
-- 🎨 **5 Aesthetic Themes**: Gold Foil Classic, Midnight & Gold, Vintage Parchment, Emerald Jade, and Cyber Hologram.
-- 📱 **Mobile-First & Touch Optimized**: Pinch-to-zoom, swipeable drawers, and native touch support with zero stretching on wide screens.
+## Where the data lives
 
----
+Everything is stored in the browser (IndexedDB) on the device that made it. Nothing is uploaded. That means:
 
-## 🚀 How to Host on Your GitHub Pages (Free & Easy)
+- Another person visiting the site sees their own, empty map, never yours.
+- A map does not sync between devices by itself. Use **Share → Save backup**, then **Restore** on the other device.
+- Browsers can clear storage for sites you haven't opened in a long time (Safari is strict about this). Adding the site to the iPhone home screen and keeping a backup avoids losing anything.
+- The PIN keeps other people using the same device out. It is not encryption.
 
-### Method 1: Automatic GitHub Actions (Recommended)
+Maps saved by the first version of this site are found automatically and brought over the first time it opens.
 
-1. Create a new repository on [GitHub](https://github.com/new) (e.g. `scratch-map` or `travel-map`).
-2. Push this folder to your repository:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit of Scratch Travel Map"
-   git branch -M main
-   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
-   git push -u origin main
-   ```
-3. Go to your repository settings on GitHub:
-   - Click **Settings** > **Pages** (on the left menu).
-   - Under **Build and deployment** > **Source**, select **GitHub Actions**.
-4. The included `.github/workflows/deploy.yml` workflow will automatically build and publish your site at:
-   `https://YOUR_USERNAME.github.io/YOUR_REPOSITORY/`
-
----
-
-## 🛠️ Local Development
+## Development
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Run local development server
-npm run dev
-
-# 3. Build production bundle for static hosting
-npm run build
-
-# 4. Preview the static production build locally
-npm run preview
+npm run dev        # http://localhost:5173
+npm test           # unit tests (share links, backups, migration, stats, storage, search)
+npm run build      # typecheck and build into dist/
+npm run build:data # rebuild public/data and src/data from Natural Earth
 ```
 
----
+Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`.
 
-## 💡 Personalizing For Your Friend
-
-- You can edit your friend's name directly in the app via the **Settings (⚙️)** menu in the top bar (e.g. *"Sarah's World Map"*).
-- The name is dynamically displayed across the header and in the downloadable travel poster!
+Map data: [Natural Earth](https://www.naturalearthdata.com/) (public domain), country facts from [world-countries](https://github.com/mledoze/countries) (ODbL).

@@ -1,126 +1,160 @@
-import React, { useRef, useCallback } from 'react';
-import { WorldMap, WorldMapRef } from './components/Map/WorldMap';
-import { TopHeader } from './components/Navigation/TopHeader';
-import { SearchBar } from './components/Navigation/SearchBar';
-import { LocationDrawer } from './components/Drawer/LocationDrawer';
-import { StatsModal } from './components/Stats/StatsModal';
-import { PosterModal } from './components/Stats/PosterModal';
-import { HelpModal } from './components/UI/HelpModal';
-import { useScratchStore } from './hooks/useScratchStore';
-import { EntityType, VisitedEntity } from './types';
+import { useCallback, useEffect, useState } from 'react';
+import { ProfileGate } from './components/ProfileGate';
+import { MapScreen, Centered } from './components/MapScreen';
+import { ShareView } from './components/ShareView';
+import { Profile } from './lib/model';
+import {
+  Prefs, deleteProfile, initStorage, listProfiles, readPrefs, requestPersist, saveDoc, sessionProfile, upsertProfile, writePrefs,
+} from './lib/storage';
+import { ImportResult, fromLegacy, markLegacyImported, readLegacy, storeImportedPhotos } from './lib/backup';
+import { readShareCode } from './lib/share';
+import { setSoundEnabled } from './lib/sound';
+import { uid } from './lib/model';
+
+function useDark(theme: Prefs['theme']) {
+  const [system, setSystem] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const m = matchMedia('(prefers-color-scheme: dark)');
+    const on = () => setSystem(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  const dark = theme === 'dark' || (theme === 'system' && system);
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#131416' : '#edeee9');
+  }, [dark]);
+  return dark;
+}
 
 export function App() {
-  const store = useScratchStore();
-  const mapRef = useRef<WorldMapRef>(null);
+  const [ready, setReady] = useState(false);
+  const [storageOk, setStorageOk] = useState(true);
+  const [persisted, setPersisted] = useState(false);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [active, setActive] = useState<Profile | null>(null);
+  const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
+  const [legacy, setLegacy] = useState(() => readLegacy());
+  const [shareCode, setShareCode] = useState(() => readShareCode());
+  const dark = useDark(prefs.theme);
 
-  const handleFlyTo = useCallback((lat: number, lng: number, zoom: number = 6) => {
-    mapRef.current?.flyTo(lat, lng, zoom);
+  useEffect(() => setSoundEnabled(prefs.sound), [prefs.sound]);
+
+  useEffect(() => {
+    const on = () => setShareCode(readShareCode());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  const handleSelectEntity = useCallback((entity: VisitedEntity) => {
-    store.setSelectedEntity(entity);
-  }, [store]);
+  useEffect(() => {
+    (async () => {
+      const mode = await initStorage();
+      setStorageOk(mode === 'idb');
+      const list = await listProfiles();
+      setProfiles(list);
+      // Reopen the map that was open in this tab, or the last one used if it has no PIN.
+      const unlocked = sessionProfile.get();
+      const last = readPrefs().lastProfile;
+      const p = list.find((x) => x.id === unlocked) ?? list.find((x) => x.id === last && !x.pinHash);
+      if (p) setActive(p);
+      setReady(true);
+      setPersisted(await requestPersist());
+    })();
+  }, []);
 
-  const handleToggleScratch = useCallback((
-    id: string,
-    type: EntityType,
-    name: string,
-    countryCode: string,
-    countryName: string,
-    extraMetadata?: {
-      lat?: number;
-      lng?: number;
-      flagEmoji?: string;
-      landmark?: string;
-      stateCode?: string;
-      stateName?: string;
-    }
-  ) => {
-    store.toggleScratch(id, type, name, countryCode, countryName, extraMetadata);
-  }, [store]);
+  const setPrefs = useCallback((p: Partial<Prefs>) => {
+    writePrefs(p);
+    setPrefsState((cur) => ({ ...cur, ...p }));
+  }, []);
 
-  const handleScratchEffect = useCallback((x: number, y: number) => {
-    store.playScratchSound();
-  }, [store]);
+  const enter = useCallback(
+    (p: Profile) => {
+      sessionProfile.set(p.id);
+      setPrefs({ lastProfile: p.id });
+      setActive(p);
+      void requestPersist().then(setPersisted);
+    },
+    [setPrefs],
+  );
 
+  const create = useCallback(
+    async (p: Profile, imported?: ImportResult) => {
+      await upsertProfile(p);
+      if (imported) {
+        await storeImportedPhotos(p.id, imported.photos);
+        await saveDoc(p.id, imported.doc);
+      }
+      setProfiles(await listProfiles());
+      enter(p);
+    },
+    [enter],
+  );
+
+  const importLegacy = useCallback(async () => {
+    if (!legacy) return;
+    const result = await fromLegacy(legacy.data);
+    const p: Profile = { id: uid(), name: legacy.name, foil: 'gold', createdAt: Date.now() };
+    await create(p, result);
+    markLegacyImported();
+    setLegacy(null);
+  }, [legacy, create]);
+
+  const updateProfile = useCallback(async (p: Profile) => {
+    await upsertProfile(p);
+    setProfiles(await listProfiles());
+    setActive(p);
+  }, []);
+
+  const switchProfile = useCallback(() => {
+    sessionProfile.set(null);
+    setPrefs({ lastProfile: undefined });
+    setActive(null);
+  }, [setPrefs]);
+
+  const removeProfile = useCallback(async () => {
+    if (!active) return;
+    await deleteProfile(active.id);
+    switchProfile();
+    setProfiles(await listProfiles());
+  }, [active, switchProfile]);
+
+  if (shareCode)
+    return (
+      <ShareView
+        code={shareCode}
+        dark={dark}
+        onLeave={() => {
+          history.replaceState(null, '', location.pathname + location.search);
+          setShareCode(null);
+          document.title = 'Scratch map';
+        }}
+      />
+    );
+  if (!ready) return <Centered><span className="sr-only">Loading</span></Centered>;
+  if (!active)
+    return (
+      <ProfileGate
+        profiles={profiles}
+        legacy={legacy ? { name: legacy.name, count: Object.keys(legacy.data).length } : null}
+        storageOk={storageOk}
+        onEnter={enter}
+        onCreate={create}
+        onImportLegacy={importLegacy}
+      />
+    );
   return (
-    <div className="relative w-full h-screen h-dvh overflow-hidden flex flex-col bg-slate-950 text-slate-100 font-sans">
-      {/* Top Navigation & Toolbar */}
-      <TopHeader store={store} />
-
-      {/* Main Map Container Area */}
-      <main className="relative flex-1 w-full min-h-0 overflow-hidden">
-        {/* Floating Search Bar (Top-Center on Map) */}
-        <div className="absolute top-3 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-20 w-auto sm:w-96 max-w-full">
-          <SearchBar
-            onFlyTo={handleFlyTo}
-            onToggleScratch={handleToggleScratch}
-            onSelectEntity={handleSelectEntity}
-            isVisited={store.isVisited}
-            visitedMap={store.visitedMap}
-          />
-        </div>
-
-        {/* Interactive Vector Map with Scratch Layer */}
-        <WorldMap
-          ref={mapRef}
-          visitedMap={store.visitedMap}
-          isVisited={store.isVisited}
-          onSelectEntity={handleSelectEntity}
-          onToggleScratch={handleToggleScratch}
-          theme={store.theme}
-          scratchMode={store.scratchMode}
-          onScratchEffect={handleScratchEffect}
-        />
-
-        {/* Location Details Sub-Menu Drawer */}
-        <LocationDrawer
-          entity={store.selectedEntity}
-          onClose={() => store.setSelectedEntity(null)}
-          onToggleScratch={handleToggleScratch}
-          onUpdateMemory={store.updateMemory}
-          isVisited={store.selectedEntity ? store.isVisited(store.selectedEntity.id) : false}
-        />
-
-        {/* Heartfelt Dedication in Bottom Corner */}
-        <div className="absolute bottom-3 left-3 z-20 pointer-events-none flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-amber-500/30 text-xs text-amber-200 font-medium shadow-lg">
-          <span>Have a safe trip, Eugenio</span>
-          <span className="text-rose-400">❤️</span>
-        </div>
-      </main>
-
-      {/* Floating Quick Action Footer on Mobile */}
-      <div className="md:hidden z-20 flex items-center justify-around bg-slate-950/90 backdrop-blur-xl border-t border-amber-500/20 px-3 py-2 text-xs">
-        <button
-          onClick={() => store.setIsStatsOpen(true)}
-          className="flex flex-col items-center gap-1 text-slate-300 hover:text-amber-300"
-        >
-          <span className="text-base">🏆</span>
-          <span className="text-[10px] font-semibold">{store.stats.totalPlaces} Visited</span>
-        </button>
-
-        <button
-          onClick={() => store.setScratchMode(prev => prev === 'scratch' ? 'click' : 'scratch')}
-          className="flex flex-col items-center gap-1 text-amber-300"
-        >
-          <span className="text-base">{store.scratchMode === 'scratch' ? '🖐️' : '👆'}</span>
-          <span className="text-[10px] font-semibold">{store.scratchMode === 'scratch' ? 'Rub Mode' : 'Tap Mode'}</span>
-        </button>
-
-        <button
-          onClick={() => store.setIsPosterOpen(true)}
-          className="flex flex-col items-center gap-1 text-amber-400 font-bold"
-        >
-          <span className="text-base">📜</span>
-          <span className="text-[10px] font-semibold">Poster</span>
-        </button>
-      </div>
-
-      {/* Modals */}
-      <StatsModal store={store} />
-      <PosterModal store={store} />
-      <HelpModal store={store} />
-    </div>
+    <MapScreen
+      key={active.id}
+      profile={active}
+      prefs={prefs}
+      dark={dark}
+      persisted={persisted}
+      storageOk={storageOk}
+      onProfile={updateProfile}
+      onPrefs={setPrefs}
+      onSwitch={switchProfile}
+      onDelete={removeProfile}
+    />
   );
 }
 
