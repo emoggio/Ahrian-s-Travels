@@ -3,6 +3,7 @@ import { Check, Search, X } from 'lucide-react';
 import { PlaceKey } from '../lib/model';
 import { PlaceInfo } from '../lib/places';
 import { useTowns } from '../lib/towns';
+import { Flag } from './PlaceSheet';
 
 interface Props {
   search: (q: string) => PlaceInfo[];
@@ -102,6 +103,7 @@ export function SearchBox({ search, isVisited, onPick, ready }: Props) {
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(r)}
               >
+                <span className="flex w-8 shrink-0 justify-center"><Flag country={r.country} size={18} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-ink">{r.name}</span>
                   <span className="block truncate text-xs text-ink-2">{r.subtitle}</span>

@@ -70,18 +70,21 @@ export function setCities(rows: CityRow[]) {
 // from the first version). They are kept with the visit that uses them, and registered here so
 // the rest of the app can treat them like any other city. Their id is made from the coordinates.
 const towns = new Map<string, CityRow>();
+/** Towns that are on a map (search finds these offline), as opposed to ones only seen in search results. */
+const savedTowns = new Set<string>();
 export type TownData = [name: string, country: string, region: string, lat: number, lng: number];
 export const isTownId = (id: string) => id[0] === 'g';
 export const townId = (lat: number, lng: number) => `g${Math.round(lat * 1000)}_${Math.round(lng * 1000)}`;
 
 /** Checks and registers a town; returns its id, or null if the data is not usable. */
-export function registerTown(d: unknown): string | null {
+export function registerTown(d: unknown, saved = false): string | null {
   if (!Array.isArray(d) || d.length < 5) return null;
   const [name, country, region, lat, lng] = d;
   if (typeof name !== 'string' || !name.trim() || name.length > 80) return null;
   if (typeof country !== 'string' || !COUNTRIES[country]) return null;
   if (typeof lat !== 'number' || typeof lng !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) return null;
   const id = townId(lat, lng);
+  if (saved) savedTowns.add(id);
   towns.set(id, [id, name.trim(), country, typeof region === 'string' ? region.slice(0, 80) : '', lat, lng, 0, 0]);
   return id;
 }
@@ -145,7 +148,7 @@ function entries(): SearchEntry[] {
       ...Object.entries(STATES).map(([id, s]) => ({ key: keyOf('s', id), text: fold(s.n), alt: [], weight: 2e9 })),
     ];
   }
-  const cities = [...allCities(), ...towns.values()].map((r) => ({ key: keyOf('t', r[0]), text: fold(r[1]), alt: [], weight: r[6] + (r[7] ? 1e8 : 0) }));
+  const cities = [...allCities(), ...[...savedTowns].map((id) => towns.get(id)!)].map((r) => ({ key: keyOf('t', r[0]), text: fold(r[1]), alt: [], weight: r[6] + (r[7] ? 1e8 : 0) }));
   return staticEntries.concat(cities);
 }
 

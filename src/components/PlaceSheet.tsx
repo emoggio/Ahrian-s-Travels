@@ -48,7 +48,7 @@ export function PlaceSheet(props: Props) {
       modal={false}
       side="right"
       label={shown ? `${shown.name} details` : 'Place details'}
-      eyebrow={shown?.subtitle}
+      eyebrow={shown && <span className="flex items-center gap-2"><Flag country={shown.country} size={14} /><span className="truncate">{shown.subtitle}</span></span>}
       title={shown?.name ?? ''}
       leading={shown && <Leading info={shown} shapes={shapes} visited={!!visit} dark={dark} foil={props.foil} />}
     >
@@ -114,7 +114,7 @@ function Body({ info, visit, readOnly, visits, onScratch, onRemove, onUpdate, on
 
       {parent && (
         <button className="btn-quiet w-full justify-between" onClick={() => onSelect(keyOf('c', parent))}>
-          <span className="flex items-center gap-2.5"><Flag country={parent} className="h-4" />Part of {COUNTRIES[parent]?.n}</span>
+          <span className="flex items-center gap-2.5"><Flag country={parent} size={16} />Part of {COUNTRIES[parent]?.n}</span>
           <span className="text-ink-3">{visits?.[`c:${parent}`] ? 'Scratched' : 'Not yet'}</span>
         </button>
       )}
@@ -131,14 +131,18 @@ const people = (n: number) =>
   : n >= 1e4 ? `${Math.round(n / 1000).toLocaleString('en')},000`
   : n.toLocaleString('en');
 
-function Flag({ country, className = 'h-5' }: { country: string; className?: string }) {
+/** A country's flag. Sized in pixels so it shows at the right size in every browser. */
+export function Flag({ country, size = 20 }: { country: string; size?: number }) {
   const [gone, setGone] = useState(false);
   if (gone || !COUNTRIES[country]) return null;
   return (
     <img
       src={`${import.meta.env.BASE_URL}flags/${country}.svg`}
       alt={`Flag of ${COUNTRIES[country].n}`}
-      className={`${className} w-auto shrink-0 rounded-[3px] ring-1 ring-ink/10`}
+      width={Math.round(size * 1.5)}
+      height={size}
+      style={{ height: size, width: 'auto', maxWidth: size * 2 }}
+      className="inline-block shrink-0 rounded-[3px] object-cover ring-1 ring-ink/10"
       onError={() => setGone(true)}
     />
   );

@@ -5,7 +5,8 @@ import { MapDoc, Profile } from '../lib/model';
 import { Shape } from '../lib/geo';
 import { Stats } from '../lib/stats';
 import { encodeShare, shareUrl } from '../lib/share';
-import { renderPoster } from '../lib/poster';
+import { PosterFormat, renderPoster } from '../lib/poster';
+import { Segmented } from './SettingsSheet';
 import { makeBackup, readBackup, storeImportedPhotos } from '../lib/backup';
 import { readText, saveFile, shareOrCopy, slug } from '../lib/files';
 
@@ -37,6 +38,7 @@ export function ShareSheet(props: Props) {
 function Body({ profile, doc, stats, countries, states, visited, onRestored, onBackedUp, toast }: Props & { doc: MapDoc; stats: Stats }) {
   const [poster, setPoster] = useState<{ blob: Blob; url: string } | null>(null);
   const [posterError, setPosterError] = useState('');
+  const [format, setFormat] = useState<PosterFormat>('story');
   const [restoreError, setRestoreError] = useState('');
   const [pending, setPending] = useState<{ doc: MapDoc; photos: Record<string, Blob>; skipped: string[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,7 +48,9 @@ function Body({ profile, doc, stats, countries, states, visited, onRestored, onB
     if (empty) return;
     let url: string | null = null;
     let alive = true;
-    renderPoster({ countries, states, visited, foil: profile.foil, name: profile.name, stats })
+    setPoster(null);
+    setPosterError('');
+    renderPoster({ countries, states, visited, foil: profile.foil, name: profile.name, stats, format })
       .then((blob) => {
         if (!alive) return;
         url = URL.createObjectURL(blob);
@@ -57,7 +61,7 @@ function Body({ profile, doc, stats, countries, states, visited, onRestored, onB
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [countries, states, visited, profile.foil, profile.name, stats, empty]);
+  }, [countries, states, visited, profile.foil, profile.name, stats, empty, format]);
 
   const shareLink = async () => {
     const url = shareUrl(await encodeShare(profile.name, profile.foil, doc));
@@ -114,14 +118,20 @@ function Body({ profile, doc, stats, countries, states, visited, onRestored, onB
           <p className="text-sm text-ink-2">Scratch a place first and a picture of your map will appear here.</p>
         ) : (
           <>
-            <div className={`mb-3 overflow-hidden rounded-md border hairline bg-sunk ${poster ? "" : "aspect-[5/3]"}`}>
+            <div className="mb-3">
+              <Segmented label="Picture shape" value={format} onChange={setFormat} options={[['story', 'Story (tall)'], ['wide', 'Wide']]} />
+            </div>
+            <p className="mb-3 text-xs text-ink-2">
+              {format === 'story' ? 'Sized for Instagram and TikTok stories.' : 'For messages, prints and wide screens.'}
+            </p>
+            <div className={`mb-3 overflow-hidden rounded-md border hairline bg-sunk ${format === 'story' ? 'mx-auto w-3/4 aspect-[9/16]' : poster ? '' : 'aspect-[5/3]'}`}>
               {poster && <img src={poster.url} alt={`${profile.name}’s map with ${stats.countries} countries scratched`} className="block h-auto w-full" />}
               {posterError && <p className="p-4 text-sm text-danger">{posterError}</p>}
             </div>
             <button
               className="btn-quiet w-full"
               disabled={!poster}
-              onClick={() => poster && saveFile(poster.blob, `${slug(profile.name)}-world.png`)}
+              onClick={() => poster && saveFile(poster.blob, `${slug(profile.name)}-world${format === 'story' ? '-story' : ''}.png`)}
             >
               <Share size={16} strokeWidth={1.75} /> Save picture
             </button>

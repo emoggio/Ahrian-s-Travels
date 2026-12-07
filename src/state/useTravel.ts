@@ -13,7 +13,7 @@ export function parentCountry(key: string): string | undefined {
 
 /** Makes the towns saved with a map known to the rest of the app. */
 export function registerTowns(doc: MapDoc) {
-  for (const v of Object.values(doc.visits)) if (v.place) registerTown(v.place);
+  for (const v of Object.values(doc.visits)) if (v.place) registerTown(v.place, true);
 }
 
 export interface ChangeResult {

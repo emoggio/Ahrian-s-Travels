@@ -9,7 +9,7 @@ Live at https://emoggio.github.io/Ahrian-s-Travels/
 - **Scratch or tap.** *Scratch* mode: rub a country to reveal it, two fingers to move and zoom. *Explore* mode: drag to move, tap a place to open it.
 - **A page for every place.** Its flag, how to say hello, facts and what it is known for. Scratch it off, add when you went, notes and photos. Countries list the states and cities you've marked inside them.
 - **Stats.** Countries out of 195, share of the world, continents, states per country, countries per year.
-- **Share.** A link that shows your map read-only (places only; notes, dates and photos never leave the device), and a picture of the map to send or print.
+- **Share.** A link that shows your map read-only (places only; notes, dates and photos never leave the device), a tall picture sized for Instagram and TikTok stories with your numbers and flags, and a wide one to send or print.
 - **Several travellers per device.** Each has their own map, foil colour and optional 4-digit PIN.
 - **Backups.** Save a backup file and restore it on another phone or computer.
 - Light and dark, four foil colours (sand, stone, blush, clay), and it can be added to the home screen.

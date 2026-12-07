@@ -153,6 +153,9 @@ describe('towns outside the bundled list', () => {
     expect(townsFromPhoton(reply)).toEqual(['t:g47535_13599', 't:1']);
     expect(placeInfo('t:g47535_13599')).toMatchObject({ name: 'Hallstatt', country: 'AUT', subtitle: 'Town · Upper Austria, Austria' });
     expect(townsFromPhoton(reply, 'FRA')).toEqual(['t:1']);
+    // Only towns that are on a map show up in the offline search.
+    expect(search('hallst')).toEqual([]);
+    registerTown(['Hallstatt', 'AUT', 'Upper Austria', 47.535, 13.599], true);
     expect(search('hallst')[0]?.key).toBe('t:g47535_13599');
   });
   it('rejects bad town data', () => {
