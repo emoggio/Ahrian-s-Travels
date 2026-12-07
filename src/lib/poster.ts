@@ -169,7 +169,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 
 /**
  * 1080 x 1920. Instagram and TikTok cover the top and bottom of a story with their own
- * buttons, so everything that matters sits between y = 230 and y = 1700.
+ * buttons, so everything that matters sits between y = 230 and y = 1740.
  */
 async function renderStory(opts: Opts): Promise<Blob> {
   const { name, stats, visited } = opts;
@@ -258,36 +258,55 @@ async function renderStory(opts: Opts): Promise<Blob> {
   });
   y += rows * 78 + 56;
 
-  // flags of the countries, as many as fit above the bottom buttons
+  // flags of the countries, all of them
   const ids = [...visited].filter((k) => k.startsWith('c:')).map((k) => k.slice(2)).sort((a, b) => (COUNTRIES[a]?.n ?? a).localeCompare(COUNTRIES[b]?.n ?? b));
-  const fh = 44, gap = 12, bottom = 1700;
-  const lines = Math.floor((bottom - y + gap) / (fh + gap));
-  if (lines >= 1 && ids.length) {
-    const flags = await loadFlags(ids.slice(0, 60));
-    let fx = X, fy = y, line = 1, drawn = 0;
+  const bottom = 1740;
+  if (ids.length) {
+    const flags = await loadFlags(ids);
     const have = ids.filter((id) => flags.has(id));
+    const widthOf = (id: string, fh: number) => {
+      const img = flags.get(id)!;
+      return Math.round(fh * Math.min(2, Math.max(1, img.naturalWidth / img.naturalHeight)));
+    };
+    // Every flag is shown. They start large and shrink until all of them fit above the bottom buttons.
+    const rowsAt = (fh: number, gap: number) => {
+      let rows = 1, fx = X;
+      for (const id of have) {
+        const fw = widthOf(id, fh);
+        if (fx + fw > R && fx > X) {
+          rows++;
+          fx = X;
+        }
+        fx += fw + gap;
+      }
+      return rows;
+    };
+    let fh = 56;
+    const gapOf = (h: number) => Math.max(5, Math.round(h * 0.26));
+    while (fh > 16 && rowsAt(fh, gapOf(fh)) * (fh + gapOf(fh)) - gapOf(fh) > bottom - y) fh -= 2;
+    const gap = gapOf(fh);
+    let fx = X, fy = y, drawn = 0;
     for (const id of have) {
       const img = flags.get(id)!;
-      const fw = Math.min(88, Math.max(44, Math.round((fh * img.naturalWidth) / img.naturalHeight)));
-      const last = line >= Math.min(lines, 2);
-      // On the last line, keep room for "+12".
-      if (fx + fw > R - (last && drawn + 1 < have.length ? 96 : 0)) {
-        if (last) {
-          ctx.font = `400 30px ${SANS}`;
-          ctx.fillStyle = INK2;
-          ctx.fillText(`+${have.length - drawn}`, fx + 4, fy + 32);
-          break;
-        }
-        line++;
+      const fw = widthOf(id, fh);
+      if (fx + fw > R && fx > X) {
         fx = X;
         fy += fh + gap;
       }
+      // Only with a huge number of countries: stop at the bottom and say how many are left.
+      if (fy + fh > bottom) {
+        ctx.font = `400 26px ${SANS}`;
+        ctx.fillStyle = INK2;
+        ctx.fillText(`+${have.length - drawn}`, R - 70, fy - gap - 4);
+        break;
+      }
+      const r = Math.max(2, Math.round(fh / 8));
       ctx.save();
-      roundRect(ctx, fx, fy, fw, fh, 6);
+      roundRect(ctx, fx, fy, fw, fh, r);
       ctx.clip();
       ctx.drawImage(img, fx, fy, fw, fh);
       ctx.restore();
-      roundRect(ctx, fx, fy, fw, fh, 6);
+      roundRect(ctx, fx, fy, fw, fh, r);
       ctx.strokeStyle = 'rgba(28,27,25,0.12)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
